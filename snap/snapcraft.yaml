@@ -1,0 +1,85 @@
+name: whatsut
+base: core22
+version: '0.1.5'
+title: WhatsUT
+icon: snap/gui/whatsut.svg
+summary: Lightweight native WhatsApp companion client for Ubuntu
+description: |
+  WhatsUT is a lightweight, native WhatsApp companion client built with Go
+  (whatsmeow) and Qt5/QML. Features QR code and 8-character phone-number
+  pairing, real-time contact presence, delivery & read status dots, color
+  emoji reactions with desktop notifications, media controls with drag & drop
+  and XDG Desktop Portal file picking, system tray integration, and exclusive
+  WhatsUT-to-WhatsUT P2P encrypted audio calls compatible with WhatsUT on
+  Ubuntu Touch.
+
+  Disclaimer: WhatsUT is an independent open-source project (GPL-3.0) and is
+  not affiliated with or endorsed by WhatsApp LLC / Meta Platforms, Inc.
+
+grade: stable
+confinement: strict
+license: GPL-3.0
+website: https://github.com/ihusky02/WhatsUT-desktop
+source-code: https://github.com/ihusky02/WhatsUT-desktop
+issues: https://github.com/ihusky02/WhatsUT-desktop/issues
+contact: mailto:stanislawtlolka@gmail.com
+
+architectures:
+  - build-on: amd64
+
+apps:
+  whatsut:
+    command: usr/bin/whatsut
+    desktop: usr/share/applications/whatsut.desktop
+    extensions: [kde-neon]
+    environment:
+      PULSE_PROP: "media.role=phone"
+      QT_QUICK_CONTROLS_STYLE: "Material"
+      QT_ENABLE_HIGHDPI_SCALING: "1"
+    plugs:
+      - desktop
+      - desktop-legacy
+      - wayland
+      - x11
+      - opengl
+      - network
+      - network-bind
+      - audio-playback
+      - audio-record
+      - home
+
+parts:
+  whatsut-daemon:
+    plugin: nil
+    source: ./backend
+    build-snaps:
+      - go/latest/stable
+    build-packages:
+      - gcc
+      - libc6-dev
+      - libpulse-dev
+      - pkg-config
+    override-build: |
+      export CGO_ENABLED=1
+      export GOOS=linux
+      export GOARCH=amd64
+      mkdir -p "${CRAFT_PART_INSTALL}/usr/bin"
+      go mod tidy
+      go build -trimpath -ldflags="-s -w" \
+        -o "${CRAFT_PART_INSTALL}/usr/bin/whatsut-daemon" .
+
+  whatsut-ui:
+    plugin: cmake
+    source: .
+    after: [whatsut-daemon]
+    build-packages:
+      - g++
+      - cmake
+    cmake-parameters:
+      - -DCMAKE_BUILD_TYPE=Release
+      - -DCMAKE_INSTALL_PREFIX=/usr
+      - -DCMAKE_PREFIX_PATH=/snap/kf5-core22-sdk/current/usr
+    override-build: |
+      craftctl default
+      sed -i 's|^Icon=whatsut$|Icon=${SNAP}/usr/share/icons/hicolor/scalable/apps/whatsut.svg|' \
+        "${CRAFT_PART_INSTALL}/usr/share/applications/whatsut.desktop"

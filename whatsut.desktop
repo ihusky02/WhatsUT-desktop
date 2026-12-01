@@ -1,0 +1,12 @@
+[Desktop Entry]
+Name=WhatsUT
+GenericName=WhatsApp Companion Client
+Comment=Lekki natywny klient WhatsApp dla Ubuntu z szyfrowanymi połączeniami audio P2P
+Exec=whatsut %u
+Icon=whatsut
+Terminal=false
+Type=Application
+Categories=Network;InstantMessaging;Chat;
+Keywords=whatsapp;chat;messenger;komunikator;whatsut;
+StartupNotify=true
+StartupWMClass=whatsut

@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <linearGradient id="bgGrad" x1="12%" y1="4%" x2="88%" y2="96%">
+      <stop offset="0%" stop-color="#1FD495"/>
+      <stop offset="48%" stop-color="#0E8C76"/>
+      <stop offset="100%" stop-color="#05453E"/>
+    </linearGradient>
+    <linearGradient id="topSheen" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.28"/>
+      <stop offset="55%" stop-color="#FFFFFF" stop-opacity="0.04"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="bubbleGrad" x1="15%" y1="0%" x2="85%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#E7F7F3"/>
+    </linearGradient>
+    <linearGradient id="barGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#12A388"/>
+      <stop offset="100%" stop-color="#0A6E5E"/>
+    </linearGradient>
+    <linearGradient id="ubuntuBadge" x1="15%" y1="10%" x2="85%" y2="90%">
+      <stop offset="0%" stop-color="#FF7F42"/>
+      <stop offset="100%" stop-color="#DF4616"/>
+    </linearGradient>
+    <filter id="softShadow" x="-15%" y="-15%" width="130%" height="135%">
+      <feDropShadow dx="0" dy="8" stdDeviation="7" flood-color="#032A25" flood-opacity="0.34"/>
+    </filter>
+    <filter id="badgeShadow" x="-25%" y="-25%" width="150%" height="150%">
+      <feDropShadow dx="0" dy="4" stdDeviation="4" flood-color="#032A25" flood-opacity="0.32"/>
+    </filter>
+  </defs>
+
+  <!-- Main rounded squircle -->
+  <rect x="8" y="8" width="240" height="240" rx="58" fill="url(#bgGrad)"/>
+
+  <!-- Subtle glossy top inner sheen & crisp rim -->
+  <rect x="10" y="10" width="236" height="122" rx="55" fill="url(#topSheen)"/>
+  <rect x="9.5" y="9.5" width="237" height="237" rx="56.5" fill="none" stroke="#FFFFFF" stroke-opacity="0.16" stroke-width="3"/>
+
+  <!-- Sculpted chat bubble -->
+  <g filter="url(#softShadow)">
+    <path d="M52 80 C52 61.2 67.2 46 86 46 L168 46 C186.8 46 202 61.2 202 80 L202 150 C202 168.8 186.8 184 168 184 L112 184 L74 212 C70.4 214.6 65.5 212 65.5 207.5 L65.5 182.8 C57.2 177.2 52 167.8 52 157 Z" fill="url(#bubbleGrad)"/>
+  </g>
+
+  <!-- Modern message lines inside bubble -->
+  <rect x="82" y="80" width="90" height="15" rx="7.5" fill="url(#barGrad)"/>
+  <rect x="82" y="108" width="68" height="15" rx="7.5" fill="url(#barGrad)" opacity="0.78"/>
+  <rect x="82" y="136" width="44" height="15" rx="7.5" fill="url(#barGrad)" opacity="0.54"/>
+
+  <!-- Double-check accent dot in bottom-right of bubble -->
+  <circle cx="164" cy="143.5" r="8" fill="#1FD495"/>
+  <path d="M160 143.5 L162.8 146.3 L168.4 140.6" fill="none" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Ubuntu-inspired orange badge (Circle of Friends motif) -->
+  <g filter="url(#badgeShadow)">
+    <circle cx="198" cy="58" r="32" fill="url(#ubuntuBadge)" stroke="#FFFFFF" stroke-width="4"/>
+    <!-- Inner ring -->
+    <circle cx="198" cy="58" r="13" fill="none" stroke="#FFFFFF" stroke-width="4.2"/>
+    <!-- Three orbital nodes -->
+    <circle cx="182.5" cy="58" r="4.5" fill="#FFFFFF" stroke="#E95420" stroke-width="1.8"/>
+    <circle cx="205.8" cy="44.6" r="4.5" fill="#FFFFFF" stroke="#E95420" stroke-width="1.8"/>
+    <circle cx="205.8" cy="71.4" r="4.5" fill="#FFFFFF" stroke="#E95420" stroke-width="1.8"/>
+  </g>
+</svg>

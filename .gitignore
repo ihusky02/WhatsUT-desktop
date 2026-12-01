@@ -1,0 +1,11 @@
+build/
+*.snap
+parts/
+stage/
+prime/
+.snapcraft/
+backend/whatsut-daemon
+*.db
+*.db-wal
+*.db-shm
+PLAN_WHATSUT_SNAP.txt

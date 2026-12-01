@@ -1,0 +1,11 @@
+<RCC>
+    <qresource prefix="/">
+        <file>qml/Main.qml</file>
+        <file>qml/PairingView.qml</file>
+        <file>qml/ChatListPane.qml</file>
+        <file>qml/ChatViewPane.qml</file>
+        <file>qml/SettingsDialog.qml</file>
+        <file>qml/CallOverlay.qml</file>
+        <file>assets/logo.svg</file>
+    </qresource>
+</RCC>

@@ -377,6 +377,19 @@ func (s *IPCServer) handleMethod(ctx context.Context, method string, rawParams j
 		}
 		return map[string]bool{"ok": true, "archived": p.Archived}, nil
 
+	case "pin_chat":
+		var p struct {
+			JID    string `json:"jid"`
+			Pinned bool   `json:"pinned"`
+		}
+		if err := json.Unmarshal(rawParams, &p); err != nil {
+			return nil, err
+		}
+		if err := s.wa.SetChatPinned(p.JID, p.Pinned); err != nil {
+			return nil, err
+		}
+		return map[string]bool{"ok": true, "pinned": p.Pinned}, nil
+
 	case "delete_chat":
 		var p struct {
 			JID string `json:"jid"`

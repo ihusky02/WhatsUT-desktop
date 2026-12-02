@@ -22,6 +22,7 @@ Rectangle {
     property string ctxChatName: ""
     property bool ctxChatArchived: false
     property bool ctxChatMuted: false
+    property bool ctxChatPinned: false
     property int ctxChatUnread: 0
 
     signal chatSelected(string jid, string name)
@@ -44,13 +45,19 @@ Rectangle {
         chatsReqId = WhatsutBridge.call("get_chats")
     }
 
-    function openChatContextMenu(jid, name, archived, muted, unread, targetItem, posX, posY) {
+    function openChatContextMenu(jid, name, archived, muted, pinned, unread, targetItem, posX, posY) {
         ctxChatJid = jid || ""
         ctxChatName = name || jid || ""
         ctxChatArchived = !!archived
         ctxChatMuted = !!muted
+        ctxChatPinned = !!pinned
         ctxChatUnread = unread || 0
         chatContextMenu.popup(targetItem, posX, posY)
+    }
+
+    function singleLinePreview(text) {
+        if (!text) return qsTr("Brak wiadomości")
+        return text.replace(/[\r\n]+/g, " ").trim()
     }
 
     function formatTime(unixSec) {
@@ -84,6 +91,7 @@ Rectangle {
                         var item = result[i]
                         if (item.archived === undefined) item.archived = false
                         if (item.muted === undefined) item.muted = false
+                        if (item.pinned === undefined) item.pinned = false
                         if (item.archived) {
                             archCnt++
                             if (item.unread_count > 0) archUnread += item.unread_count
@@ -260,10 +268,11 @@ Rectangle {
                         }
                         spacing: 6
 
-                        Label {
+                        Text {
                             text: "🔍"
+                            renderType: Text.NativeRendering
+                            font.family: WhatsutBridge.emojiFontFamily.length > 0 ? WhatsutBridge.emojiFontFamily : "Noto Color Emoji"
                             font.pixelSize: 13
-                            color: "#77838B"
                         }
 
                         TextInput {
@@ -336,8 +345,10 @@ Rectangle {
                 }
                 spacing: 12
 
-                Label {
+                Text {
                     text: "📦"
+                    textFormat: Text.PlainText
+                    renderType: Text.NativeRendering
                     font.pixelSize: 16
                     font.family: WhatsutBridge.emojiFontFamily.length > 0 ? WhatsutBridge.emojiFontFamily : "Noto Color Emoji"
                 }
@@ -412,7 +423,7 @@ Rectangle {
 
                 Label {
                     Layout.fillWidth: true
-                    text: qsTr("Zarchiwizowane konwersacje (%1)").arg(chatListPane.archivedCount)
+                    text: qsTr("Zarchiwizowane (%1)").arg(chatListPane.archivedCount)
                     font.pixelSize: 14
                     font.bold: true
                     color: root.waPrimary
@@ -450,6 +461,7 @@ Rectangle {
                     id: chatRow
                     readonly property bool isArchived: model.archived === true
                     readonly property bool isMuted: model.muted === true
+                    readonly property bool isPinned: model.pinned === true
                     readonly property bool matchesFilter: {
                         if (chatListPane.searchQuery.length > 0) {
                             var nm = (model.name || "").toLowerCase()
@@ -463,9 +475,10 @@ Rectangle {
                     visible: matchesFilter
                     width: chatsListView.width
                     height: matchesFilter ? 70 : 0
+                    clip: true
                     color: isSelected
                            ? "#E7F3F0"
-                           : (rowMouse.containsMouse ? "#F5F6F6" : "#FFFFFF")
+                           : (rowMouse.containsMouse ? "#F5F6F6" : (isPinned ? "#FAFDFB" : "#FFFFFF"))
 
                     MouseArea {
                         id: rowMouse
@@ -480,6 +493,7 @@ Rectangle {
                                     model.name || model.jid,
                                     model.archived === true,
                                     model.muted === true,
+                                    model.pinned === true,
                                     model.unread_count || 0,
                                     chatRow,
                                     mouse.x,
@@ -519,7 +533,7 @@ Rectangle {
                             }
                         }
 
-                        // Name & preview
+                        // Name & single-line preview
                         ColumnLayout {
                             Layout.fillWidth: true
                             spacing: 4
@@ -531,9 +545,13 @@ Rectangle {
                                 Label {
                                     Layout.fillWidth: true
                                     text: model.name || model.jid
+                                    textFormat: Text.PlainText
+                                    renderType: root.hasEmoji(text) ? Text.NativeRendering : Text.QtRendering
+                                    font.hintingPreference: Font.PreferNoHinting
                                     font.pixelSize: 14
                                     font.bold: model.unread_count > 0
                                     color: "#111B21"
+                                    maximumLineCount: 1
                                     elide: Text.ElideRight
                                 }
 
@@ -567,20 +585,34 @@ Rectangle {
 
                                 Label {
                                     Layout.fillWidth: true
-                                    text: model.last_message || qsTr("Brak wiadomości")
+                                    text: chatListPane.singleLinePreview(model.last_message)
                                     textFormat: Text.PlainText
+                                    renderType: root.hasEmoji(text) ? Text.NativeRendering : Text.QtRendering
+                                    font.hintingPreference: Font.PreferNoHinting
                                     font.pixelSize: 13
                                     color: model.unread_count > 0 ? "#111B21" : "#667781"
                                     font.bold: model.unread_count > 0
+                                    maximumLineCount: 1
                                     elide: Text.ElideRight
                                 }
 
-                                Label {
-                                    visible: chatRow.isMuted
-                                    text: "🔇"
+                                Text {
+                                    visible: chatRow.isPinned
+                                    text: "📌"
+                                    textFormat: Text.PlainText
+                                    renderType: Text.NativeRendering
                                     font.pixelSize: 13
                                     font.family: WhatsutBridge.emojiFontFamily.length > 0 ? WhatsutBridge.emojiFontFamily : "Noto Color Emoji"
-                                    opacity: 0.72
+                                }
+
+                                Text {
+                                    visible: chatRow.isMuted
+                                    text: "🔇"
+                                    textFormat: Text.PlainText
+                                    renderType: Text.NativeRendering
+                                    font.pixelSize: 13
+                                    font.family: WhatsutBridge.emojiFontFamily.length > 0 ? WhatsutBridge.emojiFontFamily : "Noto Color Emoji"
+                                    opacity: 0.78
                                 }
 
                                 Rectangle {
@@ -635,24 +667,61 @@ Rectangle {
         }
     }
 
-    // Right-click context menu for conversations
+    // Compact single-line right-click context menu for conversations
     Menu {
         id: chatContextMenu
-        width: 230
+        width: 184
 
         MenuItem {
-            visible: chatListPane.ctxChatUnread > 0
-            height: visible ? implicitHeight : 0
-            text: qsTr("✓  Oznacz jako przeczytane")
+            height: 40
+            contentItem: RowLayout {
+                spacing: 10
+                Text {
+                    text: "📌"
+                    textFormat: Text.PlainText
+                    renderType: Text.NativeRendering
+                    font.family: WhatsutBridge.emojiFontFamily.length > 0 ? WhatsutBridge.emojiFontFamily : "Noto Color Emoji"
+                    font.pixelSize: 15
+                    Layout.preferredWidth: 20
+                    horizontalAlignment: Text.AlignHCenter
+                }
+                Label {
+                    Layout.fillWidth: true
+                    text: chatListPane.ctxChatPinned ? qsTr("Odepnij") : qsTr("Przypnij")
+                    font.pixelSize: 13
+                    color: "#111B21"
+                    maximumLineCount: 1
+                }
+            }
             onTriggered: {
-                WhatsutBridge.call("mark_read", { "jid": chatListPane.ctxChatJid })
+                WhatsutBridge.call("pin_chat", {
+                    "jid": chatListPane.ctxChatJid,
+                    "pinned": !chatListPane.ctxChatPinned
+                })
             }
         }
 
         MenuItem {
-            text: chatListPane.ctxChatMuted
-                  ? qsTr("🔔  Wyłącz wyciszenie")
-                  : qsTr("🔇  Wycisz konwersację")
+            height: 40
+            contentItem: RowLayout {
+                spacing: 10
+                Text {
+                    text: chatListPane.ctxChatMuted ? "🔔" : "🔇"
+                    textFormat: Text.PlainText
+                    renderType: Text.NativeRendering
+                    font.family: WhatsutBridge.emojiFontFamily.length > 0 ? WhatsutBridge.emojiFontFamily : "Noto Color Emoji"
+                    font.pixelSize: 15
+                    Layout.preferredWidth: 20
+                    horizontalAlignment: Text.AlignHCenter
+                }
+                Label {
+                    Layout.fillWidth: true
+                    text: chatListPane.ctxChatMuted ? qsTr("Odcisz") : qsTr("Wycisz")
+                    font.pixelSize: 13
+                    color: "#111B21"
+                    maximumLineCount: 1
+                }
+            }
             onTriggered: {
                 WhatsutBridge.call("mute_chat", {
                     "jid": chatListPane.ctxChatJid,
@@ -662,9 +731,26 @@ Rectangle {
         }
 
         MenuItem {
-            text: chatListPane.ctxChatArchived
-                  ? qsTr("📤  Przywróć z archiwum")
-                  : qsTr("📦  Archiwizuj")
+            height: 40
+            contentItem: RowLayout {
+                spacing: 10
+                Text {
+                    text: chatListPane.ctxChatArchived ? "📤" : "📦"
+                    textFormat: Text.PlainText
+                    renderType: Text.NativeRendering
+                    font.family: WhatsutBridge.emojiFontFamily.length > 0 ? WhatsutBridge.emojiFontFamily : "Noto Color Emoji"
+                    font.pixelSize: 15
+                    Layout.preferredWidth: 20
+                    horizontalAlignment: Text.AlignHCenter
+                }
+                Label {
+                    Layout.fillWidth: true
+                    text: chatListPane.ctxChatArchived ? qsTr("Przywróć") : qsTr("Archiwizuj")
+                    font.pixelSize: 13
+                    color: "#111B21"
+                    maximumLineCount: 1
+                }
+            }
             onTriggered: {
                 WhatsutBridge.call("archive_chat", {
                     "jid": chatListPane.ctxChatJid,
@@ -673,16 +759,55 @@ Rectangle {
             }
         }
 
+        MenuItem {
+            visible: chatListPane.ctxChatUnread > 0
+            height: visible ? 40 : 0
+            contentItem: RowLayout {
+                spacing: 10
+                Label {
+                    text: "✓"
+                    font.pixelSize: 15
+                    font.bold: true
+                    color: root.waPrimary
+                    Layout.preferredWidth: 20
+                    horizontalAlignment: Text.AlignHCenter
+                }
+                Label {
+                    Layout.fillWidth: true
+                    text: qsTr("Przeczytane")
+                    font.pixelSize: 13
+                    color: "#111B21"
+                    maximumLineCount: 1
+                }
+            }
+            onTriggered: {
+                WhatsutBridge.call("mark_read", { "jid": chatListPane.ctxChatJid })
+            }
+        }
+
         MenuSeparator {}
 
         MenuItem {
-            text: qsTr("🗑  Usuń konwersację")
-            contentItem: Label {
-                text: parent.text
-                color: "#C62828"
-                font.pixelSize: 13
-                verticalAlignment: Text.AlignVCenter
-                leftPadding: 4
+            height: 40
+            contentItem: RowLayout {
+                spacing: 10
+                Text {
+                    text: "🗑"
+                    textFormat: Text.PlainText
+                    renderType: Text.NativeRendering
+                    font.family: WhatsutBridge.emojiFontFamily.length > 0 ? WhatsutBridge.emojiFontFamily : "Noto Color Emoji"
+                    font.pixelSize: 15
+                    Layout.preferredWidth: 20
+                    horizontalAlignment: Text.AlignHCenter
+                }
+                Label {
+                    Layout.fillWidth: true
+                    text: qsTr("Usuń")
+                    font.pixelSize: 13
+                    font.bold: true
+                    color: "#C62828"
+                    maximumLineCount: 1
+                }
             }
             onTriggered: deleteChatDialog.open()
         }
@@ -711,7 +836,7 @@ Rectangle {
 
             Button {
                 Layout.fillWidth: true
-                text: qsTr("Usuń konwersację")
+                text: qsTr("Usuń")
                 highlighted: true
                 Material.background: "#C62828"
                 Material.foreground: "#FFFFFF"

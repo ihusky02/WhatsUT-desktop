@@ -475,6 +475,8 @@ Rectangle {
                     Label {
                         Layout.fillWidth: true
                         text: chatViewPane.chatName || chatViewPane.chatJid
+                        textFormat: Text.PlainText
+                        renderType: root.hasEmoji(text) ? Text.NativeRendering : Text.QtRendering
                         font.pixelSize: 15
                         font.bold: true
                         color: "#111B21"
@@ -623,6 +625,7 @@ Rectangle {
                         contentItem: Text {
                             text: "😊"
                             textFormat: Text.PlainText
+                            renderType: Text.NativeRendering
                             font.family: WhatsutBridge.emojiFontFamily.length > 0 ? WhatsutBridge.emojiFontFamily : "Noto Color Emoji"
                             font.pixelSize: 16
                             horizontalAlignment: Text.AlignHCenter
@@ -810,6 +813,8 @@ Rectangle {
                                 width: parent.width
                                 text: model.text || ""
                                 textFormat: Text.PlainText
+                                renderType: root.hasEmoji(text) ? Text.NativeRendering : Text.QtRendering
+                                font.hintingPreference: Font.PreferNoHinting
                                 wrapMode: Text.Wrap
                                 font.pixelSize: 14
                                 color: "#111B21"
@@ -891,6 +896,7 @@ Rectangle {
                                 font.pixelSize: 14
                                 font.family: WhatsutBridge.emojiFontFamily.length > 0 ? WhatsutBridge.emojiFontFamily : "Noto Color Emoji"
                                 textFormat: Text.PlainText
+                                renderType: Text.NativeRendering
                                 color: "#111B21"
                                 text: model.reactions || ""
                             }
@@ -1010,6 +1016,7 @@ Rectangle {
                     contentItem: Text {
                         text: "😊"
                         textFormat: Text.PlainText
+                        renderType: Text.NativeRendering
                         font.family: WhatsutBridge.emojiFontFamily.length > 0 ? WhatsutBridge.emojiFontFamily : "Noto Color Emoji"
                         font.pixelSize: 19
                         horizontalAlignment: Text.AlignHCenter
@@ -1044,6 +1051,8 @@ Rectangle {
                             id: msgInput
                             width: msgScroll.availableWidth
                             placeholderText: qsTr("Napisz wiadomość... (Enter = wyślij, Shift+Enter = nowa linia)")
+                            renderType: root.hasEmoji(text) ? Text.NativeRendering : Text.QtRendering
+                            font.hintingPreference: Font.PreferNoHinting
                             wrapMode: TextArea.Wrap
                             selectByMouse: true
                             font.pixelSize: 14
@@ -1136,6 +1145,7 @@ Rectangle {
                         anchors.centerIn: parent
                         text: modelData
                         textFormat: Text.PlainText
+                        renderType: Text.NativeRendering
                         font.family: WhatsutBridge.emojiFontFamily.length > 0 ? WhatsutBridge.emojiFontFamily : "Noto Color Emoji"
                         font.pixelSize: 20
                     }
@@ -1204,33 +1214,104 @@ Rectangle {
     // Bubble right-click context menu
     Menu {
         id: msgContextMenu
-        width: 248
+        width: 210
 
         MenuItem {
             visible: chatViewPane.ctxMsgId.indexOf("local-") !== 0
-            height: visible ? implicitHeight : 0
-            text: qsTr("😊  Zareaguj emoji...")
+            height: visible ? 40 : 0
+            contentItem: RowLayout {
+                spacing: 10
+                Text {
+                    text: "😊"
+                    textFormat: Text.PlainText
+                    renderType: Text.NativeRendering
+                    font.family: WhatsutBridge.emojiFontFamily.length > 0 ? WhatsutBridge.emojiFontFamily : "Noto Color Emoji"
+                    font.pixelSize: 15
+                    Layout.preferredWidth: 20
+                    horizontalAlignment: Text.AlignHCenter
+                }
+                Label {
+                    Layout.fillWidth: true
+                    text: qsTr("Zareaguj emoji...")
+                    font.pixelSize: 13
+                    color: "#111B21"
+                    maximumLineCount: 1
+                }
+            }
             onTriggered: chatViewPane.openReactionEmojiPicker(chatViewPane.ctxMsgId)
         }
 
         MenuItem {
             visible: chatViewPane.ctxMsgId.indexOf("local-") !== 0
-            height: visible ? implicitHeight : 0
-            text: qsTr("👍  Szybka reakcja (👍)")
+            height: visible ? 40 : 0
+            contentItem: RowLayout {
+                spacing: 10
+                Text {
+                    text: "👍"
+                    textFormat: Text.PlainText
+                    renderType: Text.NativeRendering
+                    font.family: WhatsutBridge.emojiFontFamily.length > 0 ? WhatsutBridge.emojiFontFamily : "Noto Color Emoji"
+                    font.pixelSize: 15
+                    Layout.preferredWidth: 20
+                    horizontalAlignment: Text.AlignHCenter
+                }
+                Label {
+                    Layout.fillWidth: true
+                    text: qsTr("Lubię to")
+                    font.pixelSize: 13
+                    color: "#111B21"
+                    maximumLineCount: 1
+                }
+            }
             onTriggered: chatViewPane.sendReaction(chatViewPane.ctxMsgId, "👍")
         }
 
         MenuItem {
             visible: chatViewPane.ctxMsgId.indexOf("local-") !== 0
-            height: visible ? implicitHeight : 0
-            text: qsTr("❤️  Szybka reakcja (❤️)")
+            height: visible ? 40 : 0
+            contentItem: RowLayout {
+                spacing: 10
+                Text {
+                    text: "❤️"
+                    textFormat: Text.PlainText
+                    renderType: Text.NativeRendering
+                    font.family: WhatsutBridge.emojiFontFamily.length > 0 ? WhatsutBridge.emojiFontFamily : "Noto Color Emoji"
+                    font.pixelSize: 15
+                    Layout.preferredWidth: 20
+                    horizontalAlignment: Text.AlignHCenter
+                }
+                Label {
+                    Layout.fillWidth: true
+                    text: qsTr("Serduszko")
+                    font.pixelSize: 13
+                    color: "#111B21"
+                    maximumLineCount: 1
+                }
+            }
             onTriggered: chatViewPane.sendReaction(chatViewPane.ctxMsgId, "❤️")
         }
 
         MenuItem {
             visible: chatViewPane.ctxMsgId.indexOf("local-") !== 0
-            height: visible ? implicitHeight : 0
-            text: qsTr("✕  Usuń moją reakcję")
+            height: visible ? 40 : 0
+            contentItem: RowLayout {
+                spacing: 10
+                Label {
+                    text: "✕"
+                    font.pixelSize: 14
+                    font.bold: true
+                    color: "#667781"
+                    Layout.preferredWidth: 20
+                    horizontalAlignment: Text.AlignHCenter
+                }
+                Label {
+                    Layout.fillWidth: true
+                    text: qsTr("Usuń reakcję")
+                    font.pixelSize: 13
+                    color: "#111B21"
+                    maximumLineCount: 1
+                }
+            }
             onTriggered: chatViewPane.sendReaction(chatViewPane.ctxMsgId, "")
         }
 
@@ -1241,15 +1322,51 @@ Rectangle {
 
         MenuItem {
             visible: chatViewPane.ctxMsgText.length > 0
-            height: visible ? implicitHeight : 0
-            text: qsTr("📋  Kopiuj tekst")
+            height: visible ? 40 : 0
+            contentItem: RowLayout {
+                spacing: 10
+                Text {
+                    text: "📋"
+                    textFormat: Text.PlainText
+                    renderType: Text.NativeRendering
+                    font.family: WhatsutBridge.emojiFontFamily.length > 0 ? WhatsutBridge.emojiFontFamily : "Noto Color Emoji"
+                    font.pixelSize: 15
+                    Layout.preferredWidth: 20
+                    horizontalAlignment: Text.AlignHCenter
+                }
+                Label {
+                    Layout.fillWidth: true
+                    text: qsTr("Kopiuj tekst")
+                    font.pixelSize: 13
+                    color: "#111B21"
+                    maximumLineCount: 1
+                }
+            }
             onTriggered: WhatsutBridge.copyToClipboard(chatViewPane.ctxMsgText)
         }
 
         MenuItem {
             visible: chatViewPane.ctxLocalPath.length > 0
-            height: visible ? implicitHeight : 0
-            text: qsTr("📂  Otwórz załącznik")
+            height: visible ? 40 : 0
+            contentItem: RowLayout {
+                spacing: 10
+                Text {
+                    text: "📂"
+                    textFormat: Text.PlainText
+                    renderType: Text.NativeRendering
+                    font.family: WhatsutBridge.emojiFontFamily.length > 0 ? WhatsutBridge.emojiFontFamily : "Noto Color Emoji"
+                    font.pixelSize: 15
+                    Layout.preferredWidth: 20
+                    horizontalAlignment: Text.AlignHCenter
+                }
+                Label {
+                    Layout.fillWidth: true
+                    text: qsTr("Otwórz załącznik")
+                    font.pixelSize: 13
+                    color: "#111B21"
+                    maximumLineCount: 1
+                }
+            }
             onTriggered: WhatsutBridge.openLocalFile(chatViewPane.ctxLocalPath)
         }
     }

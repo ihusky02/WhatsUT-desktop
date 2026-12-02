@@ -35,6 +35,7 @@ type ChatSummary struct {
 	UnreadCount   int    `json:"unread_count"`
 	Archived      bool   `json:"archived"`
 	Muted         bool   `json:"muted"`
+	Pinned        bool   `json:"pinned"`
 }
 
 const (
@@ -152,7 +153,8 @@ func InitAppDB(dbPath string) (*sql.DB, error) {
 		last_timestamp INTEGER NOT NULL DEFAULT 0,
 		unread_count INTEGER NOT NULL DEFAULT 0,
 		archived INTEGER NOT NULL DEFAULT 0,
-		muted INTEGER NOT NULL DEFAULT 0
+		muted INTEGER NOT NULL DEFAULT 0,
+		pinned INTEGER NOT NULL DEFAULT 0
 	);
 	CREATE TABLE IF NOT EXISTS messages (
 		id TEXT PRIMARY KEY,
@@ -196,10 +198,11 @@ func InitAppDB(dbPath string) (*sql.DB, error) {
 		db.Close()
 		return nil, err
 	}
-	// Migrate pre-0.1.4 databases that lack receipt_status and pre-0.1.6 databases lacking archived/muted
+	// Migrate pre-0.1.4 databases that lack receipt_status and pre-0.1.6 databases lacking archived/muted/pinned
 	_, _ = db.Exec(`ALTER TABLE messages ADD COLUMN receipt_status TEXT NOT NULL DEFAULT 'SENT'`)
 	_, _ = db.Exec(`ALTER TABLE chats ADD COLUMN archived INTEGER NOT NULL DEFAULT 0`)
 	_, _ = db.Exec(`ALTER TABLE chats ADD COLUMN muted INTEGER NOT NULL DEFAULT 0`)
+	_, _ = db.Exec(`ALTER TABLE chats ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0`)
 	return db, nil
 }
 
@@ -1201,12 +1204,16 @@ func (wc *WAClient) SendText(ctx context.Context, chatJIDStr, text string) (Stor
 		return StoredMessage{}, fmt.Errorf("błąd wysyłania wiadomości: %w", err)
 	}
 
+	ts := resp.Timestamp.Unix()
+	if now := time.Now().Unix(); ts < now {
+		ts = now
+	}
 	stored := StoredMessage{
 		ID:            resp.ID,
 		ChatJID:       targetJID.ToNonAD().String(),
 		Sender:        wc.OwnJIDString(),
 		FromMe:        true,
-		Timestamp:     resp.Timestamp.Unix(),
+		Timestamp:     ts,
 		Text:          text,
 		MediaStatus:   MediaStatusNone,
 		ReceiptStatus: ReceiptStatusSent,
@@ -1215,6 +1222,7 @@ func (wc *WAClient) SendText(ctx context.Context, chatJIDStr, text string) (Stor
 		return StoredMessage{}, err
 	}
 	_ = wc.UpdateChatSummary(stored.ChatJID, "", text, stored.Timestamp, false)
+	wc.emitChatsUpdated()
 
 	wc.mu.RLock()
 	onMsg := wc.onNewMessage
@@ -1387,6 +1395,21 @@ func (wc *WAClient) SetChatArchived(chatJIDStr string, archived bool) error {
 	return nil
 }
 
+// SetChatPinned pins or unpins a conversation so it stays at the top of the chat list.
+func (wc *WAClient) SetChatPinned(chatJIDStr string, pinned bool) error {
+	if chatJIDStr == "" {
+		return errors.New("nieprawidłowy identyfikator czatu")
+	}
+	val := boolToInt(pinned)
+	for _, alias := range wc.jidAndAliases(chatJIDStr) {
+		if _, err := wc.appDB.Exec(`UPDATE chats SET pinned = ? WHERE jid = ?`, val, alias); err != nil {
+			return err
+		}
+	}
+	wc.emitChatsUpdated()
+	return nil
+}
+
 // DeleteChat removes a conversation and its locally cached messages, reactions, and media cache files.
 func (wc *WAClient) DeleteChat(chatJIDStr string) error {
 	if chatJIDStr == "" {
@@ -1513,9 +1536,9 @@ func (wc *WAClient) UpdateChatSummary(jid, name, lastMsg string, ts int64, incre
 
 func (wc *WAClient) GetChats() ([]ChatSummary, error) {
 	rows, err := wc.appDB.Query(`
-		SELECT jid, name, last_message, last_timestamp, unread_count, archived, muted
+		SELECT jid, name, last_message, last_timestamp, unread_count, archived, muted, pinned
 		FROM chats
-		ORDER BY last_timestamp DESC`)
+		ORDER BY pinned DESC, last_timestamp DESC`)
 	if err != nil {
 		return nil, err
 	}
@@ -1524,10 +1547,11 @@ func (wc *WAClient) GetChats() ([]ChatSummary, error) {
 	chats := make([]ChatSummary, 0)
 	for rows.Next() {
 		var c ChatSummary
-		var archivedInt, mutedInt int
-		if err := rows.Scan(&c.JID, &c.Name, &c.LastMessage, &c.LastTimestamp, &c.UnreadCount, &archivedInt, &mutedInt); err == nil {
+		var archivedInt, mutedInt, pinnedInt int
+		if err := rows.Scan(&c.JID, &c.Name, &c.LastMessage, &c.LastTimestamp, &c.UnreadCount, &archivedInt, &mutedInt, &pinnedInt); err == nil {
 			c.Archived = archivedInt == 1
 			c.Muted = mutedInt == 1
+			c.Pinned = pinnedInt == 1
 			chats = append(chats, c)
 		}
 	}

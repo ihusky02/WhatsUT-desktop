@@ -129,6 +129,7 @@ Popup {
                         anchors.centerIn: parent
                         text: modelData.icon
                         textFormat: Text.PlainText
+                        renderType: Text.NativeRendering
                         font.family: WhatsutBridge.emojiFontFamily.length > 0 ? WhatsutBridge.emojiFontFamily : "Noto Color Emoji"
                         font.pixelSize: 18
                     }
@@ -187,6 +188,7 @@ Popup {
                     anchors.centerIn: parent
                     text: modelData
                     textFormat: Text.PlainText
+                    renderType: Text.NativeRendering
                     font.family: WhatsutBridge.emojiFontFamily.length > 0 ? WhatsutBridge.emojiFontFamily : "Noto Color Emoji"
                     font.pixelSize: 22
                 }

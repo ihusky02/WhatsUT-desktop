@@ -127,8 +127,11 @@ int main(int argc, char *argv[])
     app.setDesktopFileName(QStringLiteral("whatsut"));
     app.setWindowIcon(QIcon(QStringLiteral(":/assets/logo.svg")));
 
-    // Required in Qt 5.15 so FreeType renders color bitmap fonts (Noto Color Emoji) in full color.
-    QQuickWindow::setTextRenderType(QQuickWindow::NativeTextRendering);
+    // Keep Qt's crisp distance-field renderer globally (avoids stretched spacing on fractional HiDPI),
+    // while emoji-bearing QML Text items opt into Text.NativeRendering using Noto Color Emoji.
+    QFont defaultFont = app.font();
+    defaultFont.setHintingPreference(QFont::PreferNoHinting);
+    app.setFont(defaultFont);
     const QString emojiFamily = configureColorEmojiSupport(app);
 
     if (qEnvironmentVariableIsEmpty("QT_QUICK_CONTROLS_STYLE")) {

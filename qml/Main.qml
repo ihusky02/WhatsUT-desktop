@@ -108,6 +108,11 @@ ApplicationWindow {
         return palette[Math.abs(hash) % palette.length]
     }
 
+    function hasEmoji(text) {
+        if (!text) return false
+        return /[\uD800-\uDFFF\u2600-\u27BF\uFE0F]/.test(text)
+    }
+
     onActiveChanged: pushAppStateToDaemon()
     onVisibleChanged: pushAppStateToDaemon()
     onActiveChatJidChanged: pushAppStateToDaemon()

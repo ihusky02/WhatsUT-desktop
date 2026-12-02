@@ -286,7 +286,19 @@ void IpcBridge::updateStatusFromMap(const QVariantMap &map)
 {
     const QString myRev = qEnvironmentVariable("SNAP_REVISION");
     const QString daemonRev = map.value(QStringLiteral("snap_revision")).toString();
-    if (!myRev.isEmpty() && daemonRev != myRev && !m_revisionRestarted && !m_quitting) {
+    auto parseRevNum = [](const QString &rev) -> int {
+        QString digits = rev;
+        if (digits.startsWith(QLatin1Char('x')) || digits.startsWith(QLatin1Char('X'))) {
+            digits.remove(0, 1);
+        }
+        bool ok = false;
+        int n = digits.toInt(&ok);
+        return ok ? n : -1;
+    };
+    const int myNum = parseRevNum(myRev);
+    const int daemonNum = parseRevNum(daemonRev);
+    const bool daemonIsOlder = daemonRev.isEmpty() || (myNum > 0 && daemonNum > 0 && daemonNum < myNum);
+    if (!myRev.isEmpty() && daemonIsOlder && !m_revisionRestarted && !m_quitting) {
         m_revisionRestarted = true;
         qWarning() << "[ui] stale whatsut-daemon revision detected (" << daemonRev
                    << "vs" << myRev << "); restarting daemon...";

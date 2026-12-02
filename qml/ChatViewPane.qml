@@ -151,6 +151,34 @@ Rectangle {
         }
     }
 
+    function openQuickReactionPopup(msgId, targetItem) {
+        if (!msgId || msgId.indexOf("local-") === 0) return
+        ctxMsgId = msgId
+        if (targetItem) {
+            var mapped = targetItem.mapToItem(chatViewPane, 0, 0)
+            var px = Math.max(12, Math.min(chatViewPane.width - quickReactionPopup.width - 12, mapped.x - quickReactionPopup.width / 2 + targetItem.width / 2))
+            var py = Math.max(66, mapped.y - quickReactionPopup.height - 6)
+            quickReactionPopup.x = px
+            quickReactionPopup.y = py
+        }
+        quickReactionPopup.open()
+    }
+
+    function openReactionEmojiPicker(msgId) {
+        if (!msgId || msgId.indexOf("local-") === 0) return
+        ctxMsgId = msgId
+        reactionEmojiPicker.x = Math.max(16, (chatViewPane.width - reactionEmojiPicker.width) / 2)
+        reactionEmojiPicker.y = Math.max(70, (chatViewPane.height - reactionEmojiPicker.height) / 2)
+        reactionEmojiPicker.open()
+    }
+
+    function insertComposerEmoji(emoji) {
+        if (!emoji) return
+        var pos = msgInput.cursorPosition
+        msgInput.insert(pos, emoji)
+        msgInput.forceActiveFocus()
+    }
+
     function loadMessages(scrollToBottom) {
         if (!chatJid || !WhatsutBridge.daemonConnected) return
         keepScrollOnReload = (scrollToBottom === false)
@@ -345,6 +373,14 @@ Rectangle {
         }
         function onReactionUpdated(reaction) {
             chatViewPane.applyReactionUpdate(reaction)
+        }
+        function onChatDeleted(jid) {
+            if (jid && jid === chatViewPane.chatJid) {
+                chatViewPane.chatJid = ""
+                chatViewPane.chatName = ""
+                chatViewPane.historyHint = ""
+                messagesModel.clear()
+            }
         }
         function onHistorySynced(chatJids) {
             if (chatViewPane.chatJid.length > 0 &&
@@ -582,13 +618,19 @@ Rectangle {
                         anchors.rightMargin: isMine ? 4 : 0
                         anchors.left: isMine ? undefined : bubble.right
                         anchors.leftMargin: isMine ? 0 : 4
-                        width: 30
-                        height: 30
-                        text: "😊"
-                        font.pixelSize: 14
+                        width: 32
+                        height: 32
+                        contentItem: Text {
+                            text: "😊"
+                            textFormat: Text.PlainText
+                            font.family: WhatsutBridge.emojiFontFamily.length > 0 ? WhatsutBridge.emojiFontFamily : "Noto Color Emoji"
+                            font.pixelSize: 16
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                        }
                         ToolTip.visible: hovered
-                        ToolTip.text: qsTr("Zareaguj / opcje")
-                        onClicked: chatViewPane.openContextMenuFor(model.id, model.text, model.local_path, quickReactBtn, 0, quickReactBtn.height)
+                        ToolTip.text: qsTr("Zareaguj emoji")
+                        onClicked: chatViewPane.openQuickReactionPopup(model.id, quickReactBtn)
                     }
 
                     Rectangle {
@@ -767,6 +809,7 @@ Rectangle {
                                 visible: (model.text || "").length > 0
                                 width: parent.width
                                 text: model.text || ""
+                                textFormat: Text.PlainText
                                 wrapMode: Text.Wrap
                                 font.pixelSize: 14
                                 color: "#111B21"
@@ -845,7 +888,9 @@ Rectangle {
                             Label {
                                 id: reactionLbl
                                 anchors.centerIn: parent
-                                font.pixelSize: 13
+                                font.pixelSize: 14
+                                font.family: WhatsutBridge.emojiFontFamily.length > 0 ? WhatsutBridge.emojiFontFamily : "Noto Color Emoji"
+                                textFormat: Text.PlainText
                                 color: "#111B21"
                                 text: model.reactions || ""
                             }
@@ -854,7 +899,7 @@ Rectangle {
                                 anchors.fill: parent
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: function(mouse) {
-                                    chatViewPane.openContextMenuFor(model.id, model.text, model.local_path, reactionBadge, mouse.x, mouse.y)
+                                    chatViewPane.openQuickReactionPopup(model.id, reactionBadge)
                                 }
                             }
                         }
@@ -959,6 +1004,26 @@ Rectangle {
                     onClicked: attachMenu.popup(composerAttachBtn, 0, -attachMenu.height)
                 }
 
+                ToolButton {
+                    id: composerEmojiBtn
+                    Layout.alignment: Qt.AlignBottom
+                    contentItem: Text {
+                        text: "😊"
+                        textFormat: Text.PlainText
+                        font.family: WhatsutBridge.emojiFontFamily.length > 0 ? WhatsutBridge.emojiFontFamily : "Noto Color Emoji"
+                        font.pixelSize: 19
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("Wstaw emoji")
+                    onClicked: {
+                        composerEmojiPicker.x = 12
+                        composerEmojiPicker.y = Math.max(66, inputBar.y - composerEmojiPicker.height - 8)
+                        composerEmojiPicker.open()
+                    }
+                }
+
                 Rectangle {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
@@ -1039,39 +1104,134 @@ Rectangle {
         }
     }
 
-    // Bubble context menu: quick emoji reactions + copy + open attachment
-    Menu {
-        id: msgContextMenu
-        width: 248
+    // Floating quick-reaction pill bar (6 preset emojis + '+' for full emoji picker)
+    Popup {
+        id: quickReactionPopup
+        width: 316
+        height: 48
+        padding: 4
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+        background: Rectangle {
+            color: "#FFFFFF"
+            radius: 24
+            border.color: "#D0D7DE"
+            border.width: 1
+        }
 
-        // Quick emoji reaction strip
-        Item {
-            width: parent.width
-            height: chatViewPane.ctxMsgId.indexOf("local-") !== 0 ? 44 : 0
-            visible: chatViewPane.ctxMsgId.indexOf("local-") !== 0
+        RowLayout {
+            anchors.fill: parent
+            anchors.leftMargin: 6
+            anchors.rightMargin: 6
+            spacing: 2
 
-            RowLayout {
-                anchors {
-                    fill: parent
-                    leftMargin: 8
-                    rightMargin: 8
-                }
-                spacing: 2
+            Repeater {
+                model: ["👍", "❤️", "😂", "😮", "😢", "🙏"]
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 36
+                    radius: 18
+                    color: qrMouse.containsMouse ? "#E7F3F0" : "transparent"
 
-                Repeater {
-                    model: ["👍", "❤️", "😂", "😮", "😢", "🙏"]
-                    ToolButton {
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 36
+                    Text {
+                        anchors.centerIn: parent
                         text: modelData
-                        font.pixelSize: 18
+                        textFormat: Text.PlainText
+                        font.family: WhatsutBridge.emojiFontFamily.length > 0 ? WhatsutBridge.emojiFontFamily : "Noto Color Emoji"
+                        font.pixelSize: 20
+                    }
+
+                    MouseArea {
+                        id: qrMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
                         onClicked: {
                             chatViewPane.sendReaction(chatViewPane.ctxMsgId, modelData)
-                            msgContextMenu.close()
+                            quickReactionPopup.close()
                         }
                     }
                 }
             }
+
+            // Open full Emoji Picker for any reaction
+            Rectangle {
+                Layout.preferredWidth: 36
+                Layout.preferredHeight: 36
+                radius: 18
+                color: moreQrMouse.containsMouse ? "#E7F3F0" : "#F2F4F6"
+
+                Label {
+                    anchors.centerIn: parent
+                    text: "+"
+                    font.pixelSize: 18
+                    font.bold: true
+                    color: root.waPrimary
+                }
+
+                MouseArea {
+                    id: moreQrMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        quickReactionPopup.close()
+                        chatViewPane.openReactionEmojiPicker(chatViewPane.ctxMsgId)
+                    }
+                }
+
+                ToolTip.visible: moreQrMouse.containsMouse
+                ToolTip.text: qsTr("Więcej emoji...")
+            }
+        }
+    }
+
+    // Full Emoji Picker for composing messages
+    EmojiPickerPopup {
+        id: composerEmojiPicker
+        onEmojiSelected: function(emoji) {
+            chatViewPane.insertComposerEmoji(emoji)
+        }
+    }
+
+    // Full Emoji Picker for reacting to messages
+    EmojiPickerPopup {
+        id: reactionEmojiPicker
+        onEmojiSelected: function(emoji) {
+            chatViewPane.sendReaction(chatViewPane.ctxMsgId, emoji)
+        }
+    }
+
+    // Bubble right-click context menu
+    Menu {
+        id: msgContextMenu
+        width: 248
+
+        MenuItem {
+            visible: chatViewPane.ctxMsgId.indexOf("local-") !== 0
+            height: visible ? implicitHeight : 0
+            text: qsTr("😊  Zareaguj emoji...")
+            onTriggered: chatViewPane.openReactionEmojiPicker(chatViewPane.ctxMsgId)
+        }
+
+        MenuItem {
+            visible: chatViewPane.ctxMsgId.indexOf("local-") !== 0
+            height: visible ? implicitHeight : 0
+            text: qsTr("👍  Szybka reakcja (👍)")
+            onTriggered: chatViewPane.sendReaction(chatViewPane.ctxMsgId, "👍")
+        }
+
+        MenuItem {
+            visible: chatViewPane.ctxMsgId.indexOf("local-") !== 0
+            height: visible ? implicitHeight : 0
+            text: qsTr("❤️  Szybka reakcja (❤️)")
+            onTriggered: chatViewPane.sendReaction(chatViewPane.ctxMsgId, "❤️")
+        }
+
+        MenuItem {
+            visible: chatViewPane.ctxMsgId.indexOf("local-") !== 0
+            height: visible ? implicitHeight : 0
+            text: qsTr("✕  Usuń moją reakcję")
+            onTriggered: chatViewPane.sendReaction(chatViewPane.ctxMsgId, "")
         }
 
         MenuSeparator {
@@ -1080,23 +1240,16 @@ Rectangle {
         }
 
         MenuItem {
-            visible: chatViewPane.ctxMsgId.indexOf("local-") !== 0
-            height: visible ? implicitHeight : 0
-            text: qsTr("Usuń moją reakcję")
-            onTriggered: chatViewPane.sendReaction(chatViewPane.ctxMsgId, "")
-        }
-
-        MenuItem {
             visible: chatViewPane.ctxMsgText.length > 0
             height: visible ? implicitHeight : 0
-            text: qsTr("Kopiuj tekst")
+            text: qsTr("📋  Kopiuj tekst")
             onTriggered: WhatsutBridge.copyToClipboard(chatViewPane.ctxMsgText)
         }
 
         MenuItem {
             visible: chatViewPane.ctxLocalPath.length > 0
             height: visible ? implicitHeight : 0
-            text: qsTr("Otwórz załącznik")
+            text: qsTr("📂  Otwórz załącznik")
             onTriggered: WhatsutBridge.openLocalFile(chatViewPane.ctxLocalPath)
         }
     }

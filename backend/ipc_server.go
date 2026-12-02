@@ -351,6 +351,44 @@ func (s *IPCServer) handleMethod(ctx context.Context, method string, rawParams j
 		}
 		return s.wa.StartChat(p.Phone, p.Name)
 
+	case "mute_chat":
+		var p struct {
+			JID   string `json:"jid"`
+			Muted bool   `json:"muted"`
+		}
+		if err := json.Unmarshal(rawParams, &p); err != nil {
+			return nil, err
+		}
+		if err := s.wa.SetChatMuted(p.JID, p.Muted); err != nil {
+			return nil, err
+		}
+		return map[string]bool{"ok": true, "muted": p.Muted}, nil
+
+	case "archive_chat":
+		var p struct {
+			JID      string `json:"jid"`
+			Archived bool   `json:"archived"`
+		}
+		if err := json.Unmarshal(rawParams, &p); err != nil {
+			return nil, err
+		}
+		if err := s.wa.SetChatArchived(p.JID, p.Archived); err != nil {
+			return nil, err
+		}
+		return map[string]bool{"ok": true, "archived": p.Archived}, nil
+
+	case "delete_chat":
+		var p struct {
+			JID string `json:"jid"`
+		}
+		if err := json.Unmarshal(rawParams, &p); err != nil {
+			return nil, err
+		}
+		if err := s.wa.DeleteChat(p.JID); err != nil {
+			return nil, err
+		}
+		return map[string]bool{"ok": true}, nil
+
 	case "get_settings":
 		return s.media.GetSettings(), nil
 

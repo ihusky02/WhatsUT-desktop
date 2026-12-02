@@ -230,6 +230,8 @@ void IpcBridge::handleJsonLine(const QByteArray &line)
             emit mediaUpdated(params);
         } else if (method == QStringLiteral("chats_updated")) {
             emit chatsUpdated();
+        } else if (method == QStringLiteral("chat_deleted")) {
+            emit chatDeleted(params.value(QStringLiteral("jid")).toString());
         } else if (method == QStringLiteral("history_synced")) {
             QStringList jids;
             const QVariantList rawList = params.value(QStringLiteral("chat_jids")).toList();

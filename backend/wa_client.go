@@ -26,13 +26,15 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-// ChatSummary is returned to the QML ChatListPage.
+// ChatSummary is returned to the QML ChatListPane.
 type ChatSummary struct {
 	JID           string `json:"jid"`
 	Name          string `json:"name"`
 	LastMessage   string `json:"last_message"`
 	LastTimestamp int64  `json:"last_timestamp"`
 	UnreadCount   int    `json:"unread_count"`
+	Archived      bool   `json:"archived"`
+	Muted         bool   `json:"muted"`
 }
 
 const (
@@ -133,6 +135,7 @@ type WAClient struct {
 	onReactionUpdate func(ReactionUpdate)
 	onQRCode         func(QRCodeEvent)
 	onQRTimeout      func(reason string)
+	onChatDeleted    func(chatJID string)
 	isViewingChat    func(chatJID string) bool
 }
 
@@ -147,7 +150,9 @@ func InitAppDB(dbPath string) (*sql.DB, error) {
 		name TEXT NOT NULL DEFAULT '',
 		last_message TEXT NOT NULL DEFAULT '',
 		last_timestamp INTEGER NOT NULL DEFAULT 0,
-		unread_count INTEGER NOT NULL DEFAULT 0
+		unread_count INTEGER NOT NULL DEFAULT 0,
+		archived INTEGER NOT NULL DEFAULT 0,
+		muted INTEGER NOT NULL DEFAULT 0
 	);
 	CREATE TABLE IF NOT EXISTS messages (
 		id TEXT PRIMARY KEY,
@@ -191,8 +196,10 @@ func InitAppDB(dbPath string) (*sql.DB, error) {
 		db.Close()
 		return nil, err
 	}
-	// Migrate pre-0.1.4 databases that lack receipt_status
+	// Migrate pre-0.1.4 databases that lack receipt_status and pre-0.1.6 databases lacking archived/muted
 	_, _ = db.Exec(`ALTER TABLE messages ADD COLUMN receipt_status TEXT NOT NULL DEFAULT 'SENT'`)
+	_, _ = db.Exec(`ALTER TABLE chats ADD COLUMN archived INTEGER NOT NULL DEFAULT 0`)
+	_, _ = db.Exec(`ALTER TABLE chats ADD COLUMN muted INTEGER NOT NULL DEFAULT 0`)
 	return db, nil
 }
 
@@ -255,6 +262,12 @@ func (wc *WAClient) SetQRCallbacks(
 	wc.mu.Lock()
 	wc.onQRCode = onQR
 	wc.onQRTimeout = onTimeout
+	wc.mu.Unlock()
+}
+
+func (wc *WAClient) SetChatDeletedCallback(onDeleted func(chatJID string)) {
+	wc.mu.Lock()
+	wc.onChatDeleted = onDeleted
 	wc.mu.Unlock()
 }
 
@@ -936,7 +949,7 @@ func (wc *WAClient) processIncomingMessage(evt *events.Message, isHistory bool, 
 		if onMsg != nil {
 			onMsg(stored)
 		}
-		if !evt.Info.IsFromMe && !isViewing && onNotify != nil {
+		if !evt.Info.IsFromMe && !isViewing && !wc.IsChatMuted(chatJID) && onNotify != nil {
 			title := chatName
 			if title == "" {
 				title = senderName
@@ -1303,8 +1316,120 @@ func (wc *WAClient) MarkRead(ctx context.Context, chatJIDStr string) error {
 
 func (wc *WAClient) TotalUnreadCount() int {
 	var total int
-	_ = wc.appDB.QueryRow(`SELECT COALESCE(SUM(unread_count), 0) FROM chats`).Scan(&total)
+	_ = wc.appDB.QueryRow(`SELECT COALESCE(SUM(unread_count), 0) FROM chats WHERE muted = 0 AND archived = 0`).Scan(&total)
 	return total
+}
+
+func (wc *WAClient) jidAndAliases(chatJIDStr string) []string {
+	if chatJIDStr == "" {
+		return nil
+	}
+	if parsed, err := types.ParseJID(chatJIDStr); err == nil {
+		return wc.resolveJIDAliases(parsed)
+	}
+	return []string{chatJIDStr}
+}
+
+// IsChatMuted returns true if notifications are muted for chatJIDStr (or any PN/LID alias).
+func (wc *WAClient) IsChatMuted(chatJIDStr string) bool {
+	for _, alias := range wc.jidAndAliases(chatJIDStr) {
+		var muted int
+		if err := wc.appDB.QueryRow(`SELECT muted FROM chats WHERE jid = ?`, alias).Scan(&muted); err == nil && muted == 1 {
+			return true
+		}
+	}
+	return false
+}
+
+// SetChatMuted mutes or unmutes desktop notifications for a conversation.
+func (wc *WAClient) SetChatMuted(chatJIDStr string, muted bool) error {
+	if chatJIDStr == "" {
+		return errors.New("nieprawidłowy identyfikator czatu")
+	}
+	val := boolToInt(muted)
+	for _, alias := range wc.jidAndAliases(chatJIDStr) {
+		if _, err := wc.appDB.Exec(`UPDATE chats SET muted = ? WHERE jid = ?`, val, alias); err != nil {
+			return err
+		}
+	}
+	if muted {
+		wc.mu.RLock()
+		cb := wc.onMarkRead
+		wc.mu.RUnlock()
+		if cb != nil {
+			cb(chatJIDStr, wc.TotalUnreadCount())
+		}
+	}
+	wc.emitChatsUpdated()
+	return nil
+}
+
+// SetChatArchived archives or unarchives a conversation.
+func (wc *WAClient) SetChatArchived(chatJIDStr string, archived bool) error {
+	if chatJIDStr == "" {
+		return errors.New("nieprawidłowy identyfikator czatu")
+	}
+	val := boolToInt(archived)
+	for _, alias := range wc.jidAndAliases(chatJIDStr) {
+		if _, err := wc.appDB.Exec(`UPDATE chats SET archived = ? WHERE jid = ?`, val, alias); err != nil {
+			return err
+		}
+	}
+	if archived {
+		wc.mu.RLock()
+		cb := wc.onMarkRead
+		wc.mu.RUnlock()
+		if cb != nil {
+			cb(chatJIDStr, wc.TotalUnreadCount())
+		}
+	}
+	wc.emitChatsUpdated()
+	return nil
+}
+
+// DeleteChat removes a conversation and its locally cached messages, reactions, and media cache files.
+func (wc *WAClient) DeleteChat(chatJIDStr string) error {
+	if chatJIDStr == "" {
+		return errors.New("nieprawidłowy identyfikator czatu")
+	}
+	aliases := wc.jidAndAliases(chatJIDStr)
+	for _, alias := range aliases {
+		// Remove cached downloaded media files inside mediaDir belonging to this chat
+		if wc.mediaMgr != nil && wc.mediaMgr.mediaDir != "" {
+			rows, err := wc.appDB.Query(`SELECT local_path FROM messages WHERE chat_jid = ? AND local_path != ''`, alias)
+			if err == nil {
+				var paths []string
+				for rows.Next() {
+					var lp string
+					if rows.Scan(&lp) == nil && strings.HasPrefix(lp, wc.mediaMgr.mediaDir) {
+						paths = append(paths, lp)
+					}
+				}
+				rows.Close()
+				for _, lp := range paths {
+					_ = os.Remove(lp)
+				}
+			}
+		}
+		_, _ = wc.appDB.Exec(`DELETE FROM message_reactions WHERE chat_jid = ?`, alias)
+		_, _ = wc.appDB.Exec(`DELETE FROM messages WHERE chat_jid = ?`, alias)
+		if _, err := wc.appDB.Exec(`DELETE FROM chats WHERE jid = ?`, alias); err != nil {
+			return err
+		}
+	}
+
+	wc.mu.RLock()
+	onMarkRead := wc.onMarkRead
+	onDeleted := wc.onChatDeleted
+	wc.mu.RUnlock()
+	if onMarkRead != nil {
+		onMarkRead(chatJIDStr, wc.TotalUnreadCount())
+	}
+	if onDeleted != nil {
+		onDeleted(chatJIDStr)
+	}
+	wc.emitChatsUpdated()
+	return nil
 }
 
 func (wc *WAClient) Logout(ctx context.Context) error {
@@ -1388,7 +1513,7 @@ func (wc *WAClient) UpdateChatSummary(jid, name, lastMsg string, ts int64, incre
 
 func (wc *WAClient) GetChats() ([]ChatSummary, error) {
 	rows, err := wc.appDB.Query(`
-		SELECT jid, name, last_message, last_timestamp, unread_count
+		SELECT jid, name, last_message, last_timestamp, unread_count, archived, muted
 		FROM chats
 		ORDER BY last_timestamp DESC`)
 	if err != nil {
@@ -1399,7 +1524,10 @@ func (wc *WAClient) GetChats() ([]ChatSummary, error) {
 	chats := make([]ChatSummary, 0)
 	for rows.Next() {
 		var c ChatSummary
-		if err := rows.Scan(&c.JID, &c.Name, &c.LastMessage, &c.LastTimestamp, &c.UnreadCount); err == nil {
+		var archivedInt, mutedInt int
+		if err := rows.Scan(&c.JID, &c.Name, &c.LastMessage, &c.LastTimestamp, &c.UnreadCount, &archivedInt, &mutedInt); err == nil {
+			c.Archived = archivedInt == 1
+			c.Muted = mutedInt == 1
 			chats = append(chats, c)
 		}
 	}
@@ -2216,7 +2344,7 @@ func (wc *WAClient) handleReactionMessage(evt *events.Message, react *waE2E.Reac
 	_ = wc.UpdateChatSummary(resolvedChatJID, chatName, preview, ts, shouldIncUnread)
 	wc.emitChatsUpdated()
 
-	if !evt.Info.IsFromMe && !isViewing && onNotify != nil {
+	if !evt.Info.IsFromMe && !isViewing && !wc.IsChatMuted(resolvedChatJID) && !wc.IsChatMuted(chatJID) && onNotify != nil {
 		title := chatName
 		if title == "" {
 			title = wc.ResolveContactName(resolvedChatJID)
@@ -2258,6 +2386,16 @@ func (wc *WAClient) SendReaction(ctx context.Context, chatJIDStr, targetMsgID, e
 	}
 
 	emoji = strings.TrimSpace(emoji)
+	// Toggle reaction off when clicking the exact same emoji the user already placed
+	if emoji != "" {
+		var existingEmoji string
+		if err := wc.appDB.QueryRow(
+			`SELECT emoji FROM message_reactions WHERE message_id = ? AND sender_jid = ?`,
+			targetMsgID, wc.OwnJIDString(),
+		).Scan(&existingEmoji); err == nil && existingEmoji == emoji {
+			emoji = ""
+		}
+	}
 	msg := wc.client.BuildReaction(chatJID, senderJID, types.MessageID(targetMsgID), emoji)
 	sctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()

@@ -172,6 +172,12 @@ ApplicationWindow {
                 root.activeChatName = ""
             }
         }
+        function onChatDeleted(jid) {
+            if (root.activeChatJid === jid) {
+                root.activeChatJid = ""
+                root.activeChatName = ""
+            }
+        }
         function onShowWindowRequested() {
             root.raiseMainWindow()
         }

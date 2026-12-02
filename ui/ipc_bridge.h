@@ -18,6 +18,7 @@ class IpcBridge : public QObject
     Q_PROPERTY(int totalUnread READ totalUnread NOTIFY waStatusChanged)
     Q_PROPERTY(bool trayAvailable READ trayAvailable CONSTANT)
     Q_PROPERTY(bool isSnap READ isSnap CONSTANT)
+    Q_PROPERTY(QString emojiFontFamily READ emojiFontFamily CONSTANT)
 
 public:
     explicit IpcBridge(QObject *parent = nullptr);
@@ -31,6 +32,8 @@ public:
     int totalUnread() const { return m_totalUnread; }
     bool trayAvailable() const;
     bool isSnap() const;
+    QString emojiFontFamily() const { return m_emojiFontFamily; }
+    void setEmojiFontFamily(const QString &family) { m_emojiFontFamily = family; }
 
     Q_INVOKABLE void connectToDaemon();
     Q_INVOKABLE int call(const QString &method, const QVariantMap &params = QVariantMap());
@@ -52,6 +55,7 @@ signals:
     void newMessage(const QVariantMap &message);
     void mediaUpdated(const QVariantMap &message);
     void chatsUpdated();
+    void chatDeleted(const QString &jid);
     void historySynced(const QStringList &chatJids);
     void pairingSuccess(const QString &jid);
     void pairingError(const QString &message);
@@ -91,4 +95,5 @@ private:
     QString m_ownJid;
     QString m_networkType = QStringLiteral("wifi");
     int m_totalUnread = 0;
+    QString m_emojiFontFamily;
 };

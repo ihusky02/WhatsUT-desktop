@@ -1,6 +1,9 @@
 #include <QAction>
 #include <QApplication>
+#include <QDir>
+#include <QFileInfo>
 #include <QFont>
+#include <QFontDatabase>
 #include <QIcon>
 #include <QMenu>
 #include <QPainter>
@@ -8,12 +11,71 @@
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickStyle>
+#include <QQuickWindow>
 #include <QSystemTrayIcon>
 #include <QUrl>
 
 #include "ipc_bridge.h"
 
 namespace {
+
+QString configureColorEmojiSupport(const QApplication &app)
+{
+    QString emojiFamily;
+    QStringList fontPaths;
+
+    const QString snapDir = qEnvironmentVariable("SNAP");
+    if (!snapDir.isEmpty()) {
+        fontPaths << QDir(snapDir).filePath(QStringLiteral("kf5/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf"));
+        fontPaths << QDir(snapDir).filePath(QStringLiteral("usr/share/fonts/truetype/noto/NotoColorEmoji.ttf"));
+    }
+    fontPaths << QStringLiteral("/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf");
+    fontPaths << QStringLiteral("/usr/share/fonts/noto-color-emoji/NotoColorEmoji.ttf");
+
+    for (const QString &path : fontPaths) {
+        if (QFileInfo::exists(path)) {
+            const int fontId = QFontDatabase::addApplicationFont(path);
+            if (fontId >= 0) {
+                const QStringList families = QFontDatabase::applicationFontFamilies(fontId);
+                if (!families.isEmpty()) {
+                    emojiFamily = families.first();
+                    break;
+                }
+            }
+        }
+    }
+
+    if (emojiFamily.isEmpty()) {
+        QFontDatabase db;
+        const QStringList preferred = {
+            QStringLiteral("Noto Color Emoji"),
+            QStringLiteral("Twemoji"),
+            QStringLiteral("EmojiOne Color"),
+            QStringLiteral("Segoe UI Emoji"),
+        };
+        for (const QString &fam : preferred) {
+            if (db.hasFamily(fam)) {
+                emojiFamily = fam;
+                break;
+            }
+        }
+    }
+
+    if (!emojiFamily.isEmpty()) {
+        const QStringList fallbacks = { emojiFamily };
+        const QString appFam = app.font().family();
+        if (!appFam.isEmpty() && appFam != emojiFamily) {
+            QFont::insertSubstitutions(appFam, fallbacks);
+        }
+        QFont::insertSubstitutions(QStringLiteral("Sans Serif"), fallbacks);
+        QFont::insertSubstitutions(QStringLiteral("sans-serif"), fallbacks);
+        QFont::insertSubstitutions(QStringLiteral("Noto Sans"), fallbacks);
+        QFont::insertSubstitutions(QStringLiteral("Ubuntu"), fallbacks);
+        QFont::insertSubstitutions(QStringLiteral("DejaVu Sans"), fallbacks);
+    }
+
+    return emojiFamily;
+}
 
 QIcon buildTrayIcon(int unreadCount)
 {
@@ -65,11 +127,16 @@ int main(int argc, char *argv[])
     app.setDesktopFileName(QStringLiteral("whatsut"));
     app.setWindowIcon(QIcon(QStringLiteral(":/assets/logo.svg")));
 
+    // Required in Qt 5.15 so FreeType renders color bitmap fonts (Noto Color Emoji) in full color.
+    QQuickWindow::setTextRenderType(QQuickWindow::NativeTextRendering);
+    const QString emojiFamily = configureColorEmojiSupport(app);
+
     if (qEnvironmentVariableIsEmpty("QT_QUICK_CONTROLS_STYLE")) {
         QQuickStyle::setStyle(QStringLiteral("Material"));
     }
 
     IpcBridge bridge;
+    bridge.setEmojiFontFamily(emojiFamily);
 
     QSystemTrayIcon *tray = nullptr;
     QAction *statusAction = nullptr;

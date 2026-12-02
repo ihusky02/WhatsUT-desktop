@@ -6,6 +6,7 @@
         <file>qml/ChatViewPane.qml</file>
         <file>qml/SettingsDialog.qml</file>
         <file>qml/CallOverlay.qml</file>
+        <file>qml/EmojiPickerPopup.qml</file>
         <file>assets/logo.svg</file>
     </qresource>
 </RCC>

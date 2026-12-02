@@ -12,6 +12,18 @@ Rectangle {
     property int startChatReqId: -1
     property string searchQuery: ""
 
+    // Archive view & counters
+    property bool showArchived: false
+    property int archivedCount: 0
+    property int archivedUnreadCount: 0
+
+    // Context menu target chat
+    property string ctxChatJid: ""
+    property string ctxChatName: ""
+    property bool ctxChatArchived: false
+    property bool ctxChatMuted: false
+    property int ctxChatUnread: 0
+
     signal chatSelected(string jid, string name)
     signal openSettingsRequested()
 
@@ -30,6 +42,15 @@ Rectangle {
     function refreshChats() {
         if (!WhatsutBridge.daemonConnected) return
         chatsReqId = WhatsutBridge.call("get_chats")
+    }
+
+    function openChatContextMenu(jid, name, archived, muted, unread, targetItem, posX, posY) {
+        ctxChatJid = jid || ""
+        ctxChatName = name || jid || ""
+        ctxChatArchived = !!archived
+        ctxChatMuted = !!muted
+        ctxChatUnread = unread || 0
+        chatContextMenu.popup(targetItem, posX, posY)
     }
 
     function formatTime(unixSec) {
@@ -56,14 +77,29 @@ Rectangle {
             if (id === chatListPane.chatsReqId) {
                 chatListPane.chatsReqId = -1
                 chatsModel.clear()
+                var archCnt = 0
+                var archUnread = 0
                 if (Array.isArray(result)) {
                     for (var i = 0; i < result.length; i++) {
-                        chatsModel.append(result[i])
+                        var item = result[i]
+                        if (item.archived === undefined) item.archived = false
+                        if (item.muted === undefined) item.muted = false
+                        if (item.archived) {
+                            archCnt++
+                            if (item.unread_count > 0) archUnread += item.unread_count
+                        }
+                        chatsModel.append(item)
                     }
+                }
+                chatListPane.archivedCount = archCnt
+                chatListPane.archivedUnreadCount = archUnread
+                if (archCnt === 0 && chatListPane.showArchived) {
+                    chatListPane.showArchived = false
                 }
             } else if (id === chatListPane.startChatReqId) {
                 chatListPane.startChatReqId = -1
                 if (result && result.jid) {
+                    chatListPane.showArchived = false
                     chatListPane.refreshChats()
                     chatListPane.chatSelected(result.jid, result.name || result.jid)
                 }
@@ -277,6 +313,123 @@ Rectangle {
             }
         }
 
+        // Archive entry row (visible in main view when at least 1 chat is archived)
+        Rectangle {
+            visible: !chatListPane.showArchived && chatListPane.archivedCount > 0 && chatListPane.searchQuery.length === 0
+            Layout.fillWidth: true
+            Layout.preferredHeight: visible ? 46 : 0
+            color: archiveEntryMouse.containsMouse ? "#EDF5F3" : "#F8FAFA"
+
+            MouseArea {
+                id: archiveEntryMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: chatListPane.showArchived = true
+            }
+
+            RowLayout {
+                anchors {
+                    fill: parent
+                    leftMargin: 16
+                    rightMargin: 16
+                }
+                spacing: 12
+
+                Label {
+                    text: "📦"
+                    font.pixelSize: 16
+                    font.family: WhatsutBridge.emojiFontFamily.length > 0 ? WhatsutBridge.emojiFontFamily : "Noto Color Emoji"
+                }
+
+                Label {
+                    Layout.fillWidth: true
+                    text: qsTr("Zarchiwizowane")
+                    font.pixelSize: 14
+                    font.bold: true
+                    color: root.waPrimary
+                }
+
+                Rectangle {
+                    visible: chatListPane.archivedUnreadCount > 0
+                    Layout.preferredWidth: Math.max(20, archUnreadLbl.implicitWidth + 10)
+                    Layout.preferredHeight: 20
+                    radius: 10
+                    color: root.waAccent
+
+                    Label {
+                        id: archUnreadLbl
+                        anchors.centerIn: parent
+                        text: chatListPane.archivedUnreadCount > 99 ? "99+" : String(chatListPane.archivedUnreadCount)
+                        color: "#FFFFFF"
+                        font.pixelSize: 11
+                        font.bold: true
+                    }
+                }
+
+                Label {
+                    text: String(chatListPane.archivedCount)
+                    font.pixelSize: 12
+                    font.bold: true
+                    color: "#667781"
+                }
+            }
+
+            Rectangle {
+                anchors {
+                    left: parent.left
+                    right: parent.right
+                    bottom: parent.bottom
+                }
+                height: 1
+                color: root.waBorder
+            }
+        }
+
+        // Back-from-Archive header bar (visible when viewing archived chats)
+        Rectangle {
+            visible: chatListPane.showArchived
+            Layout.fillWidth: true
+            Layout.preferredHeight: visible ? 46 : 0
+            color: "#E7F3F0"
+
+            RowLayout {
+                anchors {
+                    fill: parent
+                    leftMargin: 8
+                    rightMargin: 14
+                }
+                spacing: 6
+
+                ToolButton {
+                    text: "←"
+                    font.pixelSize: 18
+                    font.bold: true
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("Powrót do wszystkich konwersacji")
+                    onClicked: chatListPane.showArchived = false
+                }
+
+                Label {
+                    Layout.fillWidth: true
+                    text: qsTr("Zarchiwizowane konwersacje (%1)").arg(chatListPane.archivedCount)
+                    font.pixelSize: 14
+                    font.bold: true
+                    color: root.waPrimary
+                }
+            }
+
+            Rectangle {
+                anchors {
+                    left: parent.left
+                    right: parent.right
+                    bottom: parent.bottom
+                }
+                height: 1
+                color: root.waBorder
+            }
+        }
+
         // Chat list
         Item {
             Layout.fillWidth: true
@@ -295,11 +448,15 @@ Rectangle {
 
                 delegate: Rectangle {
                     id: chatRow
+                    readonly property bool isArchived: model.archived === true
+                    readonly property bool isMuted: model.muted === true
                     readonly property bool matchesFilter: {
-                        if (chatListPane.searchQuery.length === 0) return true
-                        var nm = (model.name || "").toLowerCase()
-                        var lm = (model.last_message || "").toLowerCase()
-                        return nm.indexOf(chatListPane.searchQuery) !== -1 || lm.indexOf(chatListPane.searchQuery) !== -1
+                        if (chatListPane.searchQuery.length > 0) {
+                            var nm = (model.name || "").toLowerCase()
+                            var lm = (model.last_message || "").toLowerCase()
+                            return nm.indexOf(chatListPane.searchQuery) !== -1 || lm.indexOf(chatListPane.searchQuery) !== -1
+                        }
+                        return isArchived === chatListPane.showArchived
                     }
                     readonly property bool isSelected: model.jid === chatListPane.selectedJid
 
@@ -314,8 +471,22 @@ Rectangle {
                         id: rowMouse
                         anchors.fill: parent
                         hoverEnabled: true
+                        acceptedButtons: Qt.LeftButton | Qt.RightButton
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: {
+                        onClicked: function(mouse) {
+                            if (mouse.button === Qt.RightButton) {
+                                chatListPane.openChatContextMenu(
+                                    model.jid,
+                                    model.name || model.jid,
+                                    model.archived === true,
+                                    model.muted === true,
+                                    model.unread_count || 0,
+                                    chatRow,
+                                    mouse.x,
+                                    mouse.y
+                                )
+                                return
+                            }
                             chatListPane.chatSelected(model.jid, model.name || model.jid)
                         }
                     }
@@ -355,7 +526,7 @@ Rectangle {
 
                             RowLayout {
                                 Layout.fillWidth: true
-                                spacing: 8
+                                spacing: 6
 
                                 Label {
                                     Layout.fillWidth: true
@@ -366,25 +537,50 @@ Rectangle {
                                     elide: Text.ElideRight
                                 }
 
+                                Rectangle {
+                                    visible: chatRow.isArchived && chatListPane.searchQuery.length > 0
+                                    Layout.preferredWidth: archChipLbl.implicitWidth + 10
+                                    Layout.preferredHeight: 18
+                                    radius: 4
+                                    color: "#E3F2EF"
+
+                                    Label {
+                                        id: archChipLbl
+                                        anchors.centerIn: parent
+                                        text: qsTr("Archiwum")
+                                        font.pixelSize: 10
+                                        color: root.waPrimary
+                                    }
+                                }
+
                                 Label {
                                     text: chatListPane.formatTime(model.last_timestamp)
                                     font.pixelSize: 11
-                                    color: model.unread_count > 0 ? root.waPrimary : "#667781"
-                                    font.bold: model.unread_count > 0
+                                    color: (model.unread_count > 0 && !chatRow.isMuted) ? root.waPrimary : "#667781"
+                                    font.bold: model.unread_count > 0 && !chatRow.isMuted
                                 }
                             }
 
                             RowLayout {
                                 Layout.fillWidth: true
-                                spacing: 8
+                                spacing: 6
 
                                 Label {
                                     Layout.fillWidth: true
                                     text: model.last_message || qsTr("Brak wiadomości")
+                                    textFormat: Text.PlainText
                                     font.pixelSize: 13
                                     color: model.unread_count > 0 ? "#111B21" : "#667781"
                                     font.bold: model.unread_count > 0
                                     elide: Text.ElideRight
+                                }
+
+                                Label {
+                                    visible: chatRow.isMuted
+                                    text: "🔇"
+                                    font.pixelSize: 13
+                                    font.family: WhatsutBridge.emojiFontFamily.length > 0 ? WhatsutBridge.emojiFontFamily : "Noto Color Emoji"
+                                    opacity: 0.72
                                 }
 
                                 Rectangle {
@@ -392,7 +588,7 @@ Rectangle {
                                     Layout.preferredWidth: Math.max(20, unreadLbl.implicitWidth + 10)
                                     Layout.preferredHeight: 20
                                     radius: 10
-                                    color: root.waAccent
+                                    color: chatRow.isMuted ? "#90A4AE" : root.waAccent
 
                                     Label {
                                         id: unreadLbl
@@ -434,6 +630,96 @@ Rectangle {
                     color: "#667781"
                     font.pixelSize: 13
                     text: qsTr("Brak konwersacji.\nKliknij '+' w górnym pasku (Ctrl+N), aby rozpocząć nowy czat lub poczekaj na synchronizację historii.")
+                }
+            }
+        }
+    }
+
+    // Right-click context menu for conversations
+    Menu {
+        id: chatContextMenu
+        width: 230
+
+        MenuItem {
+            visible: chatListPane.ctxChatUnread > 0
+            height: visible ? implicitHeight : 0
+            text: qsTr("✓  Oznacz jako przeczytane")
+            onTriggered: {
+                WhatsutBridge.call("mark_read", { "jid": chatListPane.ctxChatJid })
+            }
+        }
+
+        MenuItem {
+            text: chatListPane.ctxChatMuted
+                  ? qsTr("🔔  Wyłącz wyciszenie")
+                  : qsTr("🔇  Wycisz konwersację")
+            onTriggered: {
+                WhatsutBridge.call("mute_chat", {
+                    "jid": chatListPane.ctxChatJid,
+                    "muted": !chatListPane.ctxChatMuted
+                })
+            }
+        }
+
+        MenuItem {
+            text: chatListPane.ctxChatArchived
+                  ? qsTr("📤  Przywróć z archiwum")
+                  : qsTr("📦  Archiwizuj")
+            onTriggered: {
+                WhatsutBridge.call("archive_chat", {
+                    "jid": chatListPane.ctxChatJid,
+                    "archived": !chatListPane.ctxChatArchived
+                })
+            }
+        }
+
+        MenuSeparator {}
+
+        MenuItem {
+            text: qsTr("🗑  Usuń konwersację")
+            contentItem: Label {
+                text: parent.text
+                color: "#C62828"
+                font.pixelSize: 13
+                verticalAlignment: Text.AlignVCenter
+                leftPadding: 4
+            }
+            onTriggered: deleteChatDialog.open()
+        }
+    }
+
+    // Delete conversation confirmation dialog
+    Dialog {
+        id: deleteChatDialog
+        title: qsTr("Usunąć konwersację?")
+        modal: true
+        anchors.centerIn: Overlay.overlay
+        width: 420
+        standardButtons: Dialog.Cancel
+
+        ColumnLayout {
+            width: parent.width
+            spacing: 14
+
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                font.pixelSize: 13
+                color: "#333333"
+                text: qsTr("Czy na pewno chcesz usunąć konwersację z „%1”?\nUsunie to lokalną historię wiadomości i pobrane załączniki w aplikacji WhatsUT.").arg(chatListPane.ctxChatName)
+            }
+
+            Button {
+                Layout.fillWidth: true
+                text: qsTr("Usuń konwersację")
+                highlighted: true
+                Material.background: "#C62828"
+                Material.foreground: "#FFFFFF"
+                onClicked: {
+                    WhatsutBridge.call("delete_chat", {
+                        "jid": chatListPane.ctxChatJid
+                    })
+                    deleteChatDialog.close()
                 }
             }
         }
